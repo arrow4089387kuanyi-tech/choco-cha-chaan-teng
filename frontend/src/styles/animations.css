@@ -1,0 +1,199 @@
+/* ============================================
+   麻將牌桌動畫系統
+   ============================================ */
+
+/* 發牌進場 */
+@keyframes tileSlideIn {
+    0% {
+        transform: translateY(-80px) scale(0.5);
+        opacity: 0;
+    }
+
+    60% {
+        transform: translateY(8px) scale(1.05);
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+    }
+}
+
+/* 出牌飛出 */
+@keyframes tileDiscard {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    50% {
+        transform: scale(1.3) translateY(-20px);
+        opacity: 0.8;
+    }
+
+    100% {
+        transform: scale(0.8) translateY(-60px);
+        opacity: 0;
+    }
+}
+
+/* 吃碰收牌 */
+@keyframes tileClaim {
+    0% {
+        transform: scale(0.3) rotate(-15deg);
+        opacity: 0;
+    }
+
+    100% {
+        transform: scale(1) rotate(0deg);
+        opacity: 1;
+    }
+}
+
+/* 胡牌閃光特效 */
+@keyframes winExplosion {
+    0% {
+        box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.8);
+        transform: scale(1);
+    }
+
+    30% {
+        box-shadow: 0 0 40px 20px rgba(255, 215, 0, 0.6);
+        transform: scale(1.15);
+    }
+
+    60% {
+        box-shadow: 0 0 80px 40px rgba(255, 165, 0, 0.3);
+        transform: scale(1.05);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 rgba(255, 215, 0, 0);
+        transform: scale(1);
+    }
+}
+
+/* 輪次指示呼吸燈 */
+@keyframes pulseGlow {
+
+    0%,
+    100% {
+        box-shadow: 0 0 8px 2px rgba(0, 255, 136, 0.4);
+    }
+
+    50% {
+        box-shadow: 0 0 20px 8px rgba(0, 255, 136, 0.8);
+    }
+}
+
+/* 牌面翻轉 */
+@keyframes tileFlip {
+    0% {
+        transform: rotateY(90deg);
+    }
+
+    100% {
+        transform: rotateY(0deg);
+    }
+}
+
+/* 滑入動畫類 */
+.tile-slide-in {
+    animation: tileSlideIn 0.4s ease-out forwards;
+}
+
+.tile-discard {
+    animation: tileDiscard 0.35s ease-in forwards;
+}
+
+.tile-claim {
+    animation: tileClaim 0.3s ease-out forwards;
+}
+
+.tile-win {
+    animation: winExplosion 1.2s ease-out;
+}
+
+.tile-flip {
+    animation: tileFlip 0.3s ease-out;
+}
+
+.pulse-active {
+    animation: pulseGlow 1.5s infinite ease-in-out;
+}
+
+/* 交錯進場延遲 */
+.tile-slide-in:nth-child(1) {
+    animation-delay: 0.00s;
+}
+
+.tile-slide-in:nth-child(2) {
+    animation-delay: 0.04s;
+}
+
+.tile-slide-in:nth-child(3) {
+    animation-delay: 0.08s;
+}
+
+.tile-slide-in:nth-child(4) {
+    animation-delay: 0.12s;
+}
+
+.tile-slide-in:nth-child(5) {
+    animation-delay: 0.16s;
+}
+
+.tile-slide-in:nth-child(6) {
+    animation-delay: 0.20s;
+}
+
+.tile-slide-in:nth-child(7) {
+    animation-delay: 0.24s;
+}
+
+.tile-slide-in:nth-child(8) {
+    animation-delay: 0.28s;
+}
+
+.tile-slide-in:nth-child(9) {
+    animation-delay: 0.32s;
+}
+
+.tile-slide-in:nth-child(10) {
+    animation-delay: 0.36s;
+}
+
+.tile-slide-in:nth-child(11) {
+    animation-delay: 0.40s;
+}
+
+.tile-slide-in:nth-child(12) {
+    animation-delay: 0.44s;
+}
+
+.tile-slide-in:nth-child(13) {
+    animation-delay: 0.48s;
+}
+
+.tile-slide-in:nth-child(14) {
+    animation-delay: 0.52s;
+}
+
+/* 骨架屏載入 */
+@keyframes shimmer {
+    0% {
+        background-position: -200% 0;
+    }
+
+    100% {
+        background-position: 200% 0;
+    }
+}
+
+.skeleton-tile {
+    background: linear-gradient(90deg, #1a3a2a 25%, #2a5a3a 50%, #1a3a2a 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 4px;
+}

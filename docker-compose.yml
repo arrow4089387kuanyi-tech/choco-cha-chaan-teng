@@ -1,0 +1,108 @@
+name: mahjong
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-antigravity}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secretpassword}
+      POSTGRES_DB: ${POSTGRES_DB:-antigravity_db}
+    # 生產環境不應對外暴露資料庫端口，僅限內部網路存取
+    # ports:
+    #   - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-antigravity} -d ${POSTGRES_DB:-antigravity_db}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+    # 啟用 AOF 持久化並設定密碼保護 (透過腳本檢查密碼是否為空)
+    command: /bin/sh -c 'if [ -z "$$REDIS_PASSWORD" ]; then redis-server --appendonly yes; else redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"; fi'
+    # 生產環境不應對外暴露 Redis 端口
+    # ports:
+    #   - "6379:6379"
+    volumes:
+      - redisdata:/data
+    networks:
+      - backend
+
+  app:
+    build: .
+    restart: always
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # 資料庫設定
+      - DB_HOST=db
+      - DB_USER=${POSTGRES_USER:-antigravity}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-secretpassword}
+      - DB_NAME=${POSTGRES_DB:-antigravity_db}
+      - DB_PORT=5432
+      # Redis 設定
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      # 應用設定
+      - PORT=8080
+      - GIN_MODE=release
+      # Telegram Bot 設定
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - ADMIN_TELEGRAM_ID=${ADMIN_TELEGRAM_ID:-}
+      - WEBAPP_URL=${WEBAPP_URL:-}
+      # 管理後台認證
+      - ADMIN_USER=${ADMIN_USER:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
+      # 區塊鏈設定
+      - COMPANY_TRON_ADDRESS=${COMPANY_TRON_ADDRESS:-}
+      - HOT_WALLET_PRIVATE_KEY=${HOT_WALLET_PRIVATE_KEY:-}
+      - TRONGRID_API_KEY=${TRONGRID_API_KEY:-}
+      # HD 錢包 + 自動歸集
+      - TRON_MASTER_SEED=${TRON_MASTER_SEED:-}
+      - TRON_MAIN_ADDRESS=${TRON_MAIN_ADDRESS:-}
+      - TRON_MAIN_PRIVKEY=${TRON_MAIN_PRIVKEY:-}
+      # 安全設定
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
+      # 開發模式（允許無 Telegram 環境測試）
+      - DEV_MODE=${DEV_MODE:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - backend
+
+  # Cloudflare Tunnel — 隱藏主機 IP + 免費 HTTPS + DDoS 防護
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: always
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - app
+    networks:
+      - backend
+    profiles:
+      - tunnel
+
+volumes:
+  pgdata:
+  redisdata:
+
+
+networks:
+  backend:
+    driver: bridge

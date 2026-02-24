@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-cafe-white bg-cafe-mosaic bg-[length:24px_24px] text-cafe-text;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .btn-retro {
+    @apply font-black tracking-widest bg-yellow-400 hover:bg-yellow-300 active:bg-yellow-500 border-2 border-cafe-text shadow-retro active:shadow-none active:translate-y-1 active:translate-x-1 transition-all rounded-lg px-6 py-3 text-cafe-text;
+  }
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(100vw);
+  }
+
+  100% {
+    transform: translateX(-100%);
+  }
+}

@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>朱古力茶餐廳 - 中央監控系統</title>
+
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Noto+Sans+HK:wght@400;700;900&display=swap"
+        rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                        sans: ['"Noto Sans HK"', 'sans-serif'],
+                    },
+                    colors: {
+                        cyber: {
+                            bg: '#0a0a0c',
+                            panel: '#151518',
+                            border: '#333333',
+                            cyan: '#00f3ff',
+                            neon: '#39ff14',
+                            alert: '#ff003c'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0a0a0c;
+            color: #e5e7eb;
+            overflow-x: hidden;
+            background-image:
+                radial-gradient(circle at 15% 50%, rgba(0, 243, 255, 0.05) 0%, transparent 50%),
+                radial-gradient(circle at 85% 30%, rgba(57, 255, 20, 0.05) 0%, transparent 50%);
+        }
+
+        .scanline {
+            width: 100%;
+            height: 100px;
+            z-index: 50;
+            position: absolute;
+            pointer-events: none;
+            background: linear-gradient(0deg, rgba(0, 0, 0, 0) 0%, rgba(0, 243, 255, 0.1) 10%, rgba(0, 0, 0, 0) 100%);
+            opacity: 0.1;
+            animation: scanline 8s linear infinite;
+        }
+
+        @keyframes scanline {
+            0% {
+                top: -100px;
+            }
+
+            100% {
+                top: 100vh;
+            }
+        }
+
+        .cyber-card {
+            background-color: #151518;
+            border: 1px solid #333333;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .cyber-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #00f3ff, transparent);
+            transform: translateX(-100%);
+            animation: border-flow 4s ease-in-out infinite;
+        }
+
+        @keyframes border-flow {
+            100% {
+                transform: translateX(100%);
+            }
+        }
+
+        .data-value {
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.5);
+        }
+    </style>
+</head>
+
+<body class="min-h-screen font-sans">
+    <div class="scanline"></div>
+    <div id="root" class="h-full flex flex-col p-6 max-w-7xl mx-auto relative z-10"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const StatCard = ({ title, value, unit, icon, colorClass, highlightData }) => (
+            <div class="cyber-card rounded-xl p-6 flex flex-col justify-between">
+                <div class="flex justify-between items-start mb-4">
+                    <h3 class="text-gray-400 font-mono text-sm tracking-widest uppercase">{title}</h3>
+                    <div class={`text-2xl ${colorClass}`}>
+                        {icon}
+                    </div>
+                </div>
+                <div class="flex items-end space-x-2">
+                    <span class={`text-5xl font-mono font-bold font-black tracking-tight ${highlightData ? 'data-value text-cyber-cyan' : 'text-white'}`}>
+                        {value}
+                    </span>
+                    {unit && <span class="text-gray-500 font-mono text-xl mb-1">{unit}</span>}
+                </div>
+            </div>
+        );
+
+        function AdminDashboard() {
+            const [basicStats, setBasicStats] = useState({
+                active_connections: 0,
+                active_matches: 0,
+                total_liability: 0,
+                platform_treasury: 0
+            });
+            const [advancedStats, setAdvancedStats] = useState({
+                total_volume: 0,
+                commissions_paid: 0,
+                platform_treasury: 0,
+                total_liability: 0
+            });
+            const [heatmap, setHeatmap] = useState({});
+            const [withdrawals, setWithdrawals] = useState([]);
+            const [userOverview, setUserOverview] = useState({ total_users: 0, today_active: 0, total_deposits: 0, total_withdrawals: 0, top_players: [] });
+            const [systemHealth, setSystemHealth] = useState({ db_status: '---', redis_status: '---', memory_mb: 0, goroutines: 0, uptime: '---' });
+
+            const [lastUpdated, setLastUpdated] = useState(new Date());
+            const [isLive, setIsLive] = useState(true);
+
+            const fetchAllStats = async () => {
+                try {
+                    const [resBasic, resAdv, resHeat, resWith, resUsers, resHealth] = await Promise.all([
+                        fetch('/api/admin/stats'),
+                        fetch('/api/admin/finance'),
+                        fetch('/api/admin/rooms'),
+                        fetch('/api/admin/withdrawals'),
+                        fetch('/api/admin/users'),
+                        fetch('/api/admin/health')
+                    ]);
+
+                    if (resBasic.ok && resAdv.ok && resHeat.ok && resWith.ok) {
+                        setBasicStats(await resBasic.json());
+                        setAdvancedStats(await resAdv.json());
+                        setHeatmap(await resHeat.json());
+                        setWithdrawals(await resWith.json());
+                        if (resUsers.ok) setUserOverview(await resUsers.json());
+                        if (resHealth.ok) setSystemHealth(await resHealth.json());
+
+                        setLastUpdated(new Date());
+                        setIsLive(true);
+                    } else {
+                        setIsLive(false);
+                    }
+                } catch (err) {
+                    console.error("儀表板同步錯誤", err);
+                    setIsLive(false);
+                }
+            };
+
+            const handleApprove = async (txId) => {
+                if (!confirm('確定要核准此筆提現申請？')) return;
+                try {
+                    const res = await fetch(`/api/admin/withdrawals/${txId}/approve`, { method: 'POST' });
+                    if (res.ok) {
+                        alert('已成功核准！');
+                        fetchAllStats();
+                    } else {
+                        const data = await res.json();
+                        alert('核准失敗：' + (data.error || '未知錯誤'));
+                    }
+                } catch (err) {
+                    alert('請求失敗：' + err.message);
+                }
+            };
+
+            useEffect(() => {
+                fetchAllStats();
+
+                const interval = setInterval(fetchAllStats, 3000);
+                return () => clearInterval(interval);
+            }, []);
+
+            return (
+                <div class="space-y-8">
+                    {/* Header */}
+                    <div class="flex justify-between items-center border-b border-cyber-border pb-6">
+                        <div>
+                            <h1 class="text-3xl font-black text-white tracking-widest mb-1">朱古力茶餐廳 <span class="text-cyber-cyan font-mono text-xl font-normal">SYS_CORE</span></h1>
+                            <p class="text-gray-500 font-mono text-sm">即時麻將營運監控面板</p>
+                        </div>
+                        <div class="flex items-center space-x-4">
+                            <a href="/api/admin/export" class="bg-blue-600/20 border border-blue-500/50 text-blue-400 hover:bg-blue-600 hover:text-white px-4 py-2 rounded-lg font-mono text-sm transition-all flex items-center">
+                                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                匯出 CSV
+                            </a>
+                            <div class="flex items-center bg-cyber-panel px-4 py-2 border border-cyber-border rounded-lg">
+                                <div class={`w-3 h-3 rounded-full mr-3 ${isLive ? 'bg-cyber-neon shadow-[0_0_8px_rgba(57,255,20,0.8)] animate-pulse' : 'bg-cyber-alert'}`}></div>
+                                <span class="font-mono text-sm text-gray-300">
+                                    {isLive ? '系統.上線中' : '系統.離線'}
+                                </span>
+                                <span class="text-gray-600 mx-3">|</span>
+                                <span class="font-mono text-xs text-gray-500 block w-20">
+                                    {lastUpdated.toLocaleTimeString('en-US', { hour12: false })}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Operational Metrics */}
+                    <h2 class="text-xl font-bold text-gray-300 tracking-widest uppercase items-center flex">
+                        <svg class="w-5 h-5 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        營運即時指標
+                    </h2>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+                        <StatCard
+                            title="線上人數"
+                            value={basicStats.active_connections}
+                            unit="人"
+                            colorClass="text-cyber-cyan"
+                            highlightData={true}
+                        />
+                        <StatCard
+                            title="進行中牌桌"
+                            value={basicStats.active_matches}
+                            unit="桌"
+                            colorClass="text-purple-400"
+                        />
+                        <StatCard
+                            title="累計交易額"
+                            value={advancedStats.total_volume.toFixed(2)}
+                            unit="籌碼"
+                            colorClass="text-yellow-400"
+                        />
+                        <StatCard
+                            title="待審提領"
+                            value={withdrawals.length}
+                            unit="筆"
+                            colorClass={withdrawals.length > 0 ? "text-red-500" : "text-gray-500"}
+                        />
+                    </div>
+
+                    {/* Player Overview */}
+                    <div class="border-t border-cyber-border/50 pt-8 mt-4">
+                        <h2 class="text-xl font-bold text-gray-300 tracking-widest uppercase items-center flex mb-6">
+                            <svg class="w-5 h-5 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                            玩家總覽
+                        </h2>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+                            <StatCard title="總註冊人數" value={userOverview.total_users} unit="人" colorClass="text-blue-400" highlightData={true} />
+                            <StatCard title="今日活躍" value={userOverview.today_active} unit="人" colorClass="text-emerald-400" />
+                            <StatCard title="累計入金" value={userOverview.total_deposits.toFixed(2)} unit="USDT" colorClass="text-green-400" />
+                            <StatCard title="累計出金" value={userOverview.total_withdrawals.toFixed(2)} unit="USDT" colorClass="text-red-400" />
+                        </div>
+
+                        {/* Top Players */}
+                        {userOverview.top_players && userOverview.top_players.length > 0 && (
+                            <div class="mt-6 border border-cyber-border/30 bg-black/40 rounded-xl p-4">
+                                <h3 class="text-xs font-mono text-gray-500 mb-3 uppercase tracking-widest">Top 10 餘額排行</h3>
+                                <table class="w-full text-left font-mono text-sm">
+                                    <thead><tr class="text-gray-500 border-b border-cyber-border/50">
+                                        <th class="py-2 px-3">#</th>
+                                        <th class="py-2 px-3">UID</th>
+                                        <th class="py-2 px-3">Username</th>
+                                        <th class="py-2 px-3 text-right">餘額</th>
+                                    </tr></thead>
+                                    <tbody>
+                                        {userOverview.top_players.map((p, i) => (
+                                            <tr key={p.user_id} class="border-b border-cyber-border/20 hover:bg-cyber-dark/50">
+                                                <td class="py-2 px-3 text-gray-400">{i + 1}</td>
+                                                <td class="py-2 px-3 text-cyan-400">{p.user_id}</td>
+                                                <td class="py-2 px-3 text-gray-300">{p.username}</td>
+                                                <td class="py-2 px-3 text-right font-bold text-white">{p.balance.toFixed(2)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* System Health */}
+                    <div class="border-t border-cyber-border/50 pt-8 mt-4">
+                        <h2 class="text-xl font-bold text-gray-300 tracking-widest uppercase items-center flex mb-6">
+                            <svg class="w-5 h-5 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"></path></svg>
+                            系統健康
+                        </h2>
+                        <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                            <div class="cyber-card rounded-lg p-4 text-center">
+                                <p class="text-gray-500 font-mono text-xs mb-2">PostgreSQL</p>
+                                <div class={`w-4 h-4 rounded-full mx-auto ${systemHealth.db_status === 'connected' ? 'bg-cyber-neon shadow-[0_0_8px_rgba(57,255,20,0.8)]' : 'bg-cyber-alert'}`}></div>
+                                <p class="text-xs mt-2 text-gray-400">{systemHealth.db_status}</p>
+                            </div>
+                            <div class="cyber-card rounded-lg p-4 text-center">
+                                <p class="text-gray-500 font-mono text-xs mb-2">Redis</p>
+                                <div class={`w-4 h-4 rounded-full mx-auto ${systemHealth.redis_status === 'connected' ? 'bg-cyber-neon shadow-[0_0_8px_rgba(57,255,20,0.8)]' : 'bg-cyber-alert'}`}></div>
+                                <p class="text-xs mt-2 text-gray-400">{systemHealth.redis_status}</p>
+                            </div>
+                            <div class="cyber-card rounded-lg p-4 text-center">
+                                <p class="text-gray-500 font-mono text-xs mb-2">記憶體</p>
+                                <p class="text-xl font-mono font-bold text-white">{systemHealth.memory_mb.toFixed(1)}</p>
+                                <p class="text-xs text-gray-400">MB</p>
+                            </div>
+                            <div class="cyber-card rounded-lg p-4 text-center">
+                                <p class="text-gray-500 font-mono text-xs mb-2">Goroutines</p>
+                                <p class="text-xl font-mono font-bold text-cyan-400">{systemHealth.goroutines}</p>
+                            </div>
+                            <div class="cyber-card rounded-lg p-4 text-center">
+                                <p class="text-gray-500 font-mono text-xs mb-2">運行時間</p>
+                                <p class="text-lg font-mono font-bold text-white truncate">{systemHealth.uptime}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Financial Metrics */}
+                    <div class="border-t border-cyber-border/50 pt-8 mt-4">
+                        <h2 class="text-xl font-bold text-gray-300 tracking-widest uppercase items-center flex mb-6">
+                            <svg class="w-5 h-5 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            財務供應與風控
+                        </h2>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <StatCard
+                                title="玩家餘額合計"
+                                value={advancedStats.total_liability.toFixed(2)}
+                                unit="籌碼"
+                                colorClass="text-yellow-500"
+                            />
+                            <StatCard
+                                title="平台收益金庫"
+                                value={advancedStats.platform_treasury.toFixed(2)}
+                                unit="USDT"
+                                colorClass="text-cyber-neon"
+                                highlightData={true}
+                            />
+                            <StatCard
+                                title="已發放佣金"
+                                value={advancedStats.commissions_paid.toFixed(2)}
+                                unit="USDT"
+                                colorClass="text-blue-400"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Room Heatmap & Queue Manager */}
+                    <div class="border-t border-cyber-border/50 pt-8 mt-4">
+                        <h2 class="text-xl font-bold text-gray-300 tracking-widest uppercase items-center flex mb-6">
+                            <svg class="w-5 h-5 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                            配對排隊熱度圖
+                        </h2>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            {['hk', 'sichuan', 'tw'].map(mode => (
+                                <div key={mode} class="border border-cyber-border/30 bg-black/40 p-4 rounded-xl">
+                                    <h3 class="text-xs font-mono text-gray-500 mb-3 uppercase tracking-widest">{mode} 排隊</h3>
+                                    <div class="grid grid-cols-5 gap-2">
+                                        {[0, 1, 2, 3, 4].map(level => {
+                                            const heat = heatmap[mode]?.[level] || 0;
+                                            // Color mapping based on heat
+                                            let bgClass = "bg-cyber-dark border border-cyber-border/30";
+                                            if (heat > 0 && heat <= 5) bgClass = "bg-blue-900/50 border border-blue-500/50 text-blue-300";
+                                            if (heat > 5 && heat <= 15) bgClass = "bg-yellow-900/50 border border-yellow-500/50 text-yellow-300";
+                                            if (heat > 15) bgClass = "bg-red-900/50 border border-red-500/50 text-red-300";
+
+                                            return (
+                                                <div key={level} class={`flex flex-col items-center justify-center p-2 rounded-lg ${bgClass} transition-colors duration-500`}>
+                                                    <span class="text-[10px] opacity-70">Lv {level}</span>
+                                                    <span class="font-mono text-sm font-bold">{heat}</span>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Risk Control: Withdrawal Approval Queue */}
+                    <div class="border-t border-red-500/30 pt-8 mt-4">
+                        <h2 class="text-xl font-bold text-red-400 tracking-widest uppercase items-center flex mb-6">
+                            <svg class="w-5 h-5 mr-2 text-red-500 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                            風控：待審核 TRC-20 提領（&gt;500 USDT）
+                        </h2>
+
+                        {withdrawals.length === 0 ? (
+                            <div class="p-8 text-center border border-dashed border-gray-700 text-gray-500 rounded-xl">
+                                目前無待審核的提領申請。
+                            </div>
+                        ) : (
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left font-mono text-sm border-collapse">
+                                    <thead>
+                                        <tr class="text-gray-500 border-b border-cyber-border/50">
+                                            <th class="py-3 px-4">交易 ID</th>
+                                            <th class="py-3 px-4">使用者 ID</th>
+                                            <th class="py-3 px-4">時間</th>
+                                            <th class="py-3 px-4 text-right">提領金額</th>
+                                            <th class="py-3 px-4 text-center">操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {withdrawals.map(tx => (
+                                            <tr key={tx.tx_id} class="border-b border-cyber-border/20 hover:bg-cyber-dark/50 transition-colors">
+                                                <td class="py-3 px-4 text-gray-400 truncate max-w-[120px]" title={tx.tx_id}>{tx.tx_id.substring(0, 8)}...</td>
+                                                <td class="py-3 px-4 text-cyan-400">UID: {tx.user_id}</td>
+                                                <td class="py-3 px-4 text-gray-500">{new Date(tx.timestamp).toLocaleTimeString()}</td>
+                                                <td class="py-3 px-4 text-right font-bold text-red-400">{Math.abs(tx.amount).toFixed(2)} USDT</td>
+                                                <td class="py-3 px-4 text-center">
+                                                    <button
+                                                        onClick={() => handleApprove(tx.tx_id)}
+                                                        class="bg-cyber-neon/10 border border-cyber-neon/50 text-cyber-neon hover:bg-cyber-neon hover:text-black hover:shadow-[0_0_15px_#39ff14] transition-all px-4 py-1 rounded"
+                                                    >
+                                                        核准
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                        {/* Marquee & Communication Control */}
+
+                        {/* 使用者管理 */}
+                        <div class="border-t border-cyber-border/50 pt-8 mt-4">
+                            <h2 class="text-xl font-bold text-gray-300 tracking-widest uppercase items-center flex mb-6">
+                                <svg class="w-5 h-5 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                使用者管理
+                            </h2>
+                            <div class="bg-gray-900/80 border border-gray-700 rounded-xl p-6">
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-5">
+                                    <div>
+                                        <label class="text-sm text-white font-bold mb-2 block">👤 使用者名稱 / ID</label>
+                                        <input
+                                            type="text"
+                                            id="userMgmtUsername"
+                                            placeholder="例: tg123456789"
+                                            class="w-full bg-black border-2 border-cyan-700 rounded-lg px-4 py-3 text-lg text-cyan-300 font-mono font-bold focus:outline-none focus:border-cyan-400 focus:shadow-[0_0_10px_rgba(6,182,212,0.3)] placeholder-gray-600"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="text-sm text-white font-bold mb-2 block">💰 調整金額 <span class="text-green-400">(正數=加值)</span> <span class="text-red-400">(負數=扣款)</span></label>
+                                        <input
+                                            type="number"
+                                            id="userMgmtAmount"
+                                            placeholder="例: 1000000"
+                                            class="w-full bg-black border-2 border-yellow-600 rounded-lg px-4 py-3 text-lg text-yellow-300 font-mono font-bold focus:outline-none focus:border-yellow-400 focus:shadow-[0_0_10px_rgba(234,179,8,0.3)] placeholder-gray-600"
+                                        />
+                                    </div>
+                                    <div class="flex items-end">
+                                        <button
+                                            onClick={() => {
+                                                const username = document.getElementById('userMgmtUsername').value.trim();
+                                                const amount = parseFloat(document.getElementById('userMgmtAmount').value);
+                                                const resultEl = document.getElementById('userMgmtResult');
+                                                if (!username) { resultEl.innerHTML = '⚠️ <span class="text-red-300">請輸入使用者名稱</span>'; return; }
+                                                if (isNaN(amount) || amount === 0) { resultEl.innerHTML = '⚠️ <span class="text-red-300">請輸入有效金額</span>'; return; }
+                                                // 顯示確認對話框
+                                                const confirmEl = document.getElementById('userMgmtConfirm');
+                                                document.getElementById('confirmUsername').textContent = username;
+                                                document.getElementById('confirmAmount').textContent = (amount > 0 ? '+' : '') + amount.toLocaleString();
+                                                document.getElementById('confirmAmount').className = amount > 0 ? 'text-2xl font-black text-green-400' : 'text-2xl font-black text-red-400';
+                                                document.getElementById('confirmAction').textContent = amount > 0 ? '加值' : '扣款';
+                                                confirmEl.style.display = 'flex';
+                                            }}
+                                            class="w-full bg-cyan-600 hover:bg-cyan-500 text-black font-black text-lg px-6 py-3 rounded-lg transition-all shadow-lg hover:shadow-cyan-500/30"
+                                        >
+                                            🔧 執行調整
+                                        </button>
+                                    </div>
+                                </div>
+                                {/* 快捷金額按鈕 */}
+                                <div class="flex flex-wrap gap-2 mb-4">
+                                    <span class="text-sm text-gray-400 font-bold leading-9">快捷加值：</span>
+                                    {[100, 1000, 10000, 100000, 1000000].map(amt => (
+                                        <button key={amt}
+                                            onClick={() => { document.getElementById('userMgmtAmount').value = amt; }}
+                                            class="bg-green-900/40 border border-green-700 text-green-300 hover:bg-green-700 hover:text-white px-4 py-1.5 rounded-lg text-sm font-mono font-bold transition"
+                                        >
+                                            +{amt.toLocaleString()}
+                                        </button>
+                                    ))}
+                                    <span class="text-sm text-gray-400 font-bold leading-9 ml-2">扣款：</span>
+                                    {[-1000, -10000, -100000].map(amt => (
+                                        <button key={amt}
+                                            onClick={() => { document.getElementById('userMgmtAmount').value = amt; }}
+                                            class="bg-red-900/40 border border-red-700 text-red-300 hover:bg-red-700 hover:text-white px-4 py-1.5 rounded-lg text-sm font-mono font-bold transition"
+                                        >
+                                            {amt.toLocaleString()}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div id="userMgmtResult" class="mt-3 text-base font-mono font-bold"></div>
+                            </div>
+
+                            {/* 確認對話框 */}
+                            <div id="userMgmtConfirm" style={{ display: 'none', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999, background: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center' }}>
+                                <div class="bg-gray-900 border-2 border-cyan-500 rounded-2xl p-8 max-w-md w-full mx-4 shadow-2xl shadow-cyan-500/20">
+                                    <h3 class="text-xl font-black text-white mb-6 text-center">⚠️ 請再次確認操作</h3>
+                                    <div class="bg-black/60 rounded-xl p-5 mb-6 space-y-3">
+                                        <div class="flex justify-between items-center">
+                                            <span class="text-gray-400 text-sm">使用者</span>
+                                            <span id="confirmUsername" class="text-lg font-bold text-cyan-400"></span>
+                                        </div>
+                                        <div class="border-t border-gray-700"></div>
+                                        <div class="flex justify-between items-center">
+                                            <span class="text-gray-400 text-sm">操作類型</span>
+                                            <span id="confirmAction" class="text-lg font-bold text-white"></span>
+                                        </div>
+                                        <div class="border-t border-gray-700"></div>
+                                        <div class="flex justify-between items-center">
+                                            <span class="text-gray-400 text-sm">金額</span>
+                                            <span id="confirmAmount" class="text-2xl font-black"></span>
+                                        </div>
+                                    </div>
+                                    <div class="flex gap-4">
+                                        <button
+                                            onClick={() => { document.getElementById('userMgmtConfirm').style.display = 'none'; }}
+                                            class="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 rounded-lg transition"
+                                        >
+                                            取消
+                                        </button>
+                                        <button
+                                            onClick={async () => {
+                                                const username = document.getElementById('userMgmtUsername').value.trim();
+                                                const amount = parseFloat(document.getElementById('userMgmtAmount').value);
+                                                const resultEl = document.getElementById('userMgmtResult');
+                                                document.getElementById('userMgmtConfirm').style.display = 'none';
+                                                try {
+                                                    const res = await fetch('/api/admin/balance', {
+                                                        method: 'POST',
+                                                        headers: { 'Content-Type': 'application/json' },
+                                                        body: JSON.stringify({ username, amount })
+                                                    });
+                                                    const data = await res.json();
+                                                    if (res.ok) {
+                                                        resultEl.innerHTML = `✅ <span class="text-green-400">${data.username}</span> 餘額已更新為 <span class="text-yellow-300">${data.new_balance.toLocaleString()}</span> 籌碼`;
+                                                        document.getElementById('userMgmtAmount').value = '';
+                                                    } else {
+                                                        resultEl.innerHTML = `❌ <span class="text-red-400">${data.error || '操作失敗'}</span>`;
+                                                    }
+                                                } catch (e) {
+                                                    resultEl.innerHTML = `❌ <span class="text-red-400">網路錯誤：${e}</span>`;
+                                                }
+                                            }}
+                                            class="flex-1 bg-cyan-600 hover:bg-cyan-500 text-black font-black py-3 rounded-lg transition shadow-lg hover:shadow-cyan-500/30"
+                                        >
+                                            ✅ 確認執行
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="border-t border-cyber-border/50 pt-8 mt-4 pb-12">
+                            <h2 class="text-xl font-bold text-gray-300 tracking-widest uppercase items-center flex mb-6">
+                                <svg class="w-5 h-5 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path></svg>
+                                全站跑馬燈公告
+                            </h2>
+                            <div class="flex space-x-4">
+                                <input
+                                    type="text"
+                                    id="marqueeInput"
+                                    placeholder="輸入系統公告，將推播給所有在線玩家…"
+                                    class="flex-1 bg-cyber-dark border border-cyber-border rounded-lg px-4 py-3 text-white font-mono focus:outline-none focus:border-cyber-cyan"
+                                />
+                                <button
+                                    onClick={async () => {
+                                        const text = document.getElementById('marqueeInput').value;
+                                        if (!text) return;
+                                        try {
+                                            await fetch('/api/admin/announce', {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ text })
+                                            });
+                                            alert("公告已更新成功！");
+                                            document.getElementById('marqueeInput').value = '';
+                                        } catch (e) { alert("Error " + e); }
+                                    }}
+                                    class="bg-gray-800 border border-gray-600 text-white px-8 rounded-lg font-bold hover:bg-gray-700 transition"
+                                >
+                                    更新公告
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<AdminDashboard />);
+    </script>
+</body>
+
+</html>

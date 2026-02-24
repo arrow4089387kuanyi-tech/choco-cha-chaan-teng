@@ -1,0 +1,105 @@
+# 🚀 營運啟動教學：5 分鐘上線指南
+
+這份指南將手把手教您如何正確設定 [.env](file:///c:/Users/naviz/Desktop/%E6%9C%B1%E5%8F%A4%E5%8A%9B%E8%8C%B6%E9%A4%90%E5%BB%B3/.env) 檔案，確保您的「朱古力茶餐廳」能夠立刻接客、收付資金並安全營運。
+
+---
+
+## 第一步：準備必要的外部服務憑證
+
+在修改 [.env](file:///c:/Users/naviz/Desktop/%E6%9C%B1%E5%8F%A4%E5%8A%9B%E8%8C%B6%E9%A4%90%E5%BB%B3/.env) 之前，您需要先準備好以下兩項最重要的資產：
+
+1. **Telegram Web App 機器人**：
+   - 找 [@BotFather](https://t.me/BotFather) 建立一隻新的 Bot。
+   - 獲取 `HTTP API Token`。
+   - 在 BotFather 內設定 `Menu Button` 指向您的網域（例如 `https://your-domain.com`）。
+   - 與 [@userinfobot](https://t.me/userinfobot) 對話，獲取您自己（老闆）的 Telegram ID 數字，用來接收系統警報。
+
+2. **Tron (TRC-20) 營運錢包**：
+   - 準備 **2** 個獨立的錢包地址（強烈建議使用 TrustWallet 或 TronLink）：
+     - **主收款錢包**：只進不出，對外公開的安全地址。
+     - **打款熱錢包**：確保裡面放有適量 TRX（當作燃料費）與 USDT。您 **必須導出** 這個熱錢包的十六進位「私鑰」讓伺服器執行自動提現。
+
+---
+
+## 第二步：填寫 [.env](file:///c:/Users/naviz/Desktop/%E6%9C%B1%E5%8F%A4%E5%8A%9B%E8%8C%B6%E9%A4%90%E5%BB%B3/.env) 檔案
+
+打開專案根目錄下的 [.env](file:///c:/Users/naviz/Desktop/%E6%9C%B1%E5%8F%A4%E5%8A%9B%E8%8C%B6%E9%A4%90%E5%BB%B3/.env) 檔案，請完全按照以下說明填寫：
+
+```env
+# ==========================================
+# 1. Telegram Bot 與 WebApp 設定
+# ==========================================
+TELEGRAM_BOT_TOKEN="1234567890:ABCdefGHIjklmNOPqrstUVWxyz" # 替換成 BotFather 給你的 Token
+ADMIN_TELEGRAM_ID="12345678"                             # 替換成老闆你自己的 Telegram 數字 ID
+WEBAPP_URL="https://your-domain.com"                     # 替換成你實際部屬此專案的 HTTPS 網址
+
+# ==========================================
+# 2. 管理後台安全設定（http://your-domain/admin）
+# ==========================================
+ADMIN_USER="boss"                                        # 請自訂，不要用 default 的 admin
+ADMIN_PASSWORD="YourSuperHardPassword888!"               # 請設定強密碼
+
+# ==========================================
+# 3. 區塊鏈整合（營運命脈）
+# ==========================================
+COMPANY_TRON_ADDRESS="TCxxxx...YourPublicWallet"         # 主收款錢包（只進不出）
+HOT_WALLET_PRIVATE_KEY="xxxx...YourPrivateKey"           # ⚠️極度機密⚠️：負責自動打款的熱錢包私鑰
+TRONGRID_API_KEY=""                                      # （選填）若入金頻繁，請至 trongrid.io 申請免費 API Key 填入，避免被限速
+
+# ==========================================
+# 4. 資料庫與基礎設施（Docker 環境）
+# ==========================================
+# ⚠️ 注意：密碼設定好後首次啟動就不能再改了，否則 Docker 內的 PostgreSQL 會起衝突
+POSTGRES_USER="chocolate_admin"
+POSTGRES_PASSWORD="DbPassword123!"
+POSTGRES_DB="mahjong_db"
+
+REDIS_PASSWORD="RedisPassword123!"                       # （選填，但生產環境建議設定）
+
+# ==========================================
+# 5. 安全設定
+# ==========================================
+# 為了防止別人惡意盜用您的 websocket，請設定白名單
+ALLOWED_ORIGINS="https://your-domain.com,https://t.me"   
+```
+
+---
+
+## 第三步：一鍵啟動伺服器
+
+設定好 [.env](file:///c:/Users/naviz/Desktop/%E6%9C%B1%E5%8F%A4%E5%8A%9B%E8%8C%B6%E9%A4%90%E5%BB%B3/.env) 後，請到您的主機（伺服器）上執行以下指令：
+
+```bash
+docker-compose up -d --build
+```
+
+這行指令會：
+1. 自動編譯 React 前端（沒有 Emoji、沒有測試籌碼的正式版）。
+2. 自動建立並啟動 PostgreSQL 獨立沙盒資料庫。
+3. 自動建立並啟動 Redis 快取。
+4. 啟動 Go 遊戲引擎並接管 8080 port。
+
+### 如何確認啟動成功？
+輸入以下指令查看後端日誌：
+```bash
+docker-compose logs -f app
+```
+如果看到 `[GIN-debug] Listening and serving HTTP on :8080` 以及 `已成功連線至 PostgreSQL`，就代表大功告成！
+
+---
+
+## 第四步：老闆的日常營運動作
+
+1. **玩家入室**：
+   將 Telegram Bot 連結丟到群組：`https://t.me/your_bot_name`。玩家點擊「即刻開波」就會載入 WebApp。
+   
+2. **入金（玩家上分）**：
+   玩家在「帳房」會看到官方 `COMPANY_TRON_ADDRESS` 的 QR Code，他們用任何錢包轉 USDT 過去後，伺服器每 30 秒會自動掃描鏈上紀錄，自動為玩家加 $USDT 入 `ChipBalance`。
+
+3. **審核大額提現**：
+   玩家若申請提款，系統會自動評估他帳戶內的錢，若 $<$500 USDT 且熱錢包有錢就自動轉帳。遇到大額或風險申請，您的 Telegram 會收到警告。這時請登入 `https://your-domain.com/admin` (用 [.env](file:///c:/Users/naviz/Desktop/%E6%9C%B1%E5%8F%A4%E5%8A%9B%E8%8C%B6%E9%A4%90%E5%BB%B3/.env) 內的帳密) 點擊「核准」。
+
+4. **抽水利潤結算**：
+   您隨時可以在後台查看「PlatformTreasury」，這是純利潤（扣除玩家抽水與裂變佣金後剩下的系統抽成）。
+
+準備好了嗎？存檔離開，輸入 `docker-compose up -d --build` 開店啦！🚀
